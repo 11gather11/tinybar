@@ -306,7 +306,7 @@ private struct OverviewRow: View {
         let state = model.providers[id]
         let snapshot = state?.snapshot
         let stale = state?.isStale ?? false
-        let binding = (stale ? nil : snapshot?.firstRunOut(includeModelSpecific: false)?.window) ?? snapshot?.bindingWindow
+        let headline = snapshot?.headline(forecast: !stale)
 
         HStack(spacing: 12) {
             LimitRings(windows: snapshot?.ringWindows ?? [], provider: id, lineWidth: 4, gap: 1.5, dimmed: stale)
@@ -325,7 +325,7 @@ private struct OverviewRow: View {
                             .accessibilityLabel("Shown in the menu bar")
                     }
                 }
-                subtitle(state: state, snapshot: snapshot, binding: binding)
+                subtitle(state: state, snapshot: snapshot, headline: headline)
                     .font(.system(size: 12))
                     .lineLimit(1)
                 if let state, state.hasSeveralAccounts {
@@ -335,8 +335,8 @@ private struct OverviewRow: View {
             }
             // Takes what the figure beside it leaves, so the bar can't crowd that out.
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let binding {
-                PercentText(percent: binding.remainingPercent, size: 20)
+            if let headline {
+                PercentText(percent: headline.window.remainingPercent, size: 20)
                     .opacity(stale ? 0.5 : 1)
             } else if snapshot == nil, state?.error == nil {
                 ProgressView().controlSize(.small)
@@ -351,7 +351,9 @@ private struct OverviewRow: View {
     }
 
     @ViewBuilder
-    private func subtitle(state: ProviderState?, snapshot: ProviderSnapshot?, binding: LimitWindow?) -> some View {
+    private func subtitle(
+        state: ProviderState?, snapshot: ProviderSnapshot?, headline: (window: LimitWindow, runOut: Date?)?
+    ) -> some View {
         if let error = state?.error {
             Label(StaleText.short(id: id, error: error), systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(TightLabel())
@@ -363,11 +365,11 @@ private struct OverviewRow: View {
             }
             .foregroundStyle(incident.severity == .maintenance ? AnyShapeStyle(.secondary) : AnyShapeStyle(incident.severity.color))
             .help(incident.summary)
-        } else if let runOut = snapshot?.firstRunOut(includeModelSpecific: false) {
-            Text("\(runOut.window.title) runs out in \(Format.countdown(to: runOut.at))")
+        } else if let headline, let runOut = headline.runOut {
+            Text("\(headline.window.title) runs out in \(Format.countdown(to: runOut))")
                 .foregroundStyle(.orange)
-        } else if let binding {
-            Text(ResetText.short(binding)).foregroundStyle(.secondary)
+        } else if let headline {
+            Text(ResetText.short(headline.window)).foregroundStyle(.secondary)
         } else if state?.snapshot != nil {
             Text(snapshot?.windows.isEmpty == false ? "Model-specific limits only" : "No limits reported")
                 .foregroundStyle(.secondary)
@@ -1556,7 +1558,8 @@ private struct OtherLoginsSection: View {
 
     private func addedFolderDetail(_ url: URL, isProxy: Bool) -> String {
         if isProxy { return "Added folder" }
-        return Paths.isDefaultConfigDir(url) || CLIProxyAPI.isDefaultFolder(url)
+        if let kind = AddedLoginFolders.logKinds(in: url).first { return "\(kind.cli) logs, counted for tokens" }
+        return Paths.isDefaultConfigDir(url) || CLIProxyAPI.isDefaultFolder(url) || LogFolderKind.all.contains(where: { $0.isDefault(url) })
             ? "A default login, read already" : "No login Tinybar can read here"
     }
 
@@ -1618,7 +1621,7 @@ private enum LoginFolderPicker {
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
         panel.prompt = "Add"
-        panel.message = "Choose a folder holding a Claude Code, Codex, Grok, Copilot CLI, OpenCode or CLIProxyAPI login."
+        panel.message = "Choose a folder holding a Claude Code, Codex, Grok, Copilot CLI, OpenCode or CLIProxyAPI login, or the Antigravity CLI's conversations."
         let check = FolderCheck()
         self.check = check
         panel.delegate = check
@@ -1635,9 +1638,10 @@ private enum LoginFolderPicker {
             // A CLI's default folder can still hold another CLI's login.
             let native = AddedLoginFolders.nativeProviders(in: url)
             if native.contains(where: { !Paths.isDefaultConfigDir(url, of: $0) }) { return }
+            if !AddedLoginFolders.logKinds(in: url).isEmpty { return }
             let isDefaultProxyFolder = CLIProxyAPI.isDefaultFolder(url)
             if !isDefaultProxyFolder && !CLIProxyAPI.providers(in: url).isEmpty { return }
-            if isDefaultProxyFolder || Paths.isDefaultConfigDir(url) {
+            if isDefaultProxyFolder || Paths.isDefaultConfigDir(url) || LogFolderKind.all.contains(where: { $0.isDefault(url) }) {
                 throw refusal("Tinybar already reads this folder automatically.")
             }
             throw refusal("There's no login Tinybar can read in this folder. Choose the folder a CLI keeps its login in, like a CODEX_HOME.")

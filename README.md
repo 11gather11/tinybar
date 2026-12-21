@@ -70,11 +70,12 @@ and add `--zap` to also delete your history and settings.
 - **Outages.** When Claude Code, Codex, Cursor, OpenCode Go, Copilot or grok.com report trouble on their status page, the ring gets
   an orange or red light, and the subscription's page links to the incident.
 - **Token history and cost.** Today, 7 days and 30 days from your Claude Code, Codex and Grok CLI
-  logs and your OpenCode Go use, by model and project. Grok uses the cost its CLI logs, and the
-  others use [models.dev](https://models.dev) API rates. Tinybar keeps daily totals in a local
-  database, so they survive Claude Code deleting transcripts after 30 days. Gemini, Cursor and
-  Copilot show limits only.
-- **Stats.** A separate window with token totals for all four providers, plus agent hours, tool
+  logs, Antigravity CLI conversations and your OpenCode Go use, by model and project. Grok uses the
+  cost its CLI logs, and the others use [models.dev](https://models.dev) API rates. Tinybar keeps
+  daily totals in a local database, so they survive Claude Code deleting transcripts after 30 days.
+  When another app runs `agy` with its own state folder, add that folder under Settings → Other
+  logins to count its conversations too. Cursor and Copilot show limits only.
+- **Stats.** A separate window with token totals for every provider with token history, plus agent hours, tool
   calls, lines added, commands and languages from Claude Code and Codex. **Plans** compares what
   Claude and Codex get you at API prices and how their models score on
   [Artificial Analysis](https://artificialanalysis.ai). **Copy image** puts a card on your clipboard.
@@ -92,18 +93,19 @@ and add `--zap` to also delete your history and settings.
 Tinybar uses the logins your official CLIs already store and calls the same endpoints they call for
 `/usage`. It never refreshes a token, sends a prompt or redeems a banked reset. When a login
 expires, the card turns stale until you run `claude`, `codex` or `agy` once, open Cursor, or run
-`opencode auth login`, `copilot login`, `gh auth login` or `grok`.
+`opencode auth login`, `copilot login`, `gh auth login` or `grok`. Grok's login lasts six hours, so once it
+expires Tinybar starts `grok` itself, which renews it ([ADR 0018](docs/adr/0018-grok-cli-when-the-login-expires.md)).
 [ADR 0001](docs/adr/0001-read-only-credentials.md) explains why.
 
 | Provider | Login | Limits from | Token history |
 | -------- | ----- | ----------- | ------------- |
 | Claude | `~/.claude/.credentials.json` or the `Claude Code-credentials` Keychain item | `api.anthropic.com/api/oauth/usage` | `~/.claude/projects` |
 | Codex | `~/.codex/auth.json` | `chatgpt.com/backend-api/wham/usage`, else a read-only `codex app-server` | `~/.codex/sessions`, `~/.codex/archived_sessions` |
-| Gemini | none | `agy -p /usage`, Antigravity CLI's own report | none |
+| Gemini | none | `agy -p /usage`, Antigravity CLI's own report | `~/.gemini/antigravity-cli/conversations/*.db` and an added state folder's, copied first |
 | Cursor | Cursor.app's `state.vscdb`, else your browser's `cursor.com` cookie | `cursor.com/api/usage-summary` | none |
 | OpenCode Go | OpenCode's `~/.local/share/opencode/opencode.db` or `auth.json` | `opencode.ai/zen/go/v1/usage` | `opencode.db`, Go subscription only |
 | Copilot | The Copilot CLI's user through `gh` or `~/.copilot/config.json`, or `~/.config/github-copilot` | `api.github.com/copilot_internal/user` | none |
-| Grok | `~/.grok/auth.json`, from `grok login` | `cli-chat-proxy.grok.com/v1/billing` and `/settings` | `~/.grok/sessions/**/updates.jsonl` |
+| Grok | `~/.grok/auth.json`, from `grok login` | `cli-chat-proxy.grok.com/v1/billing` and `/settings`, else `grok agent stdio` once that login expires | `~/.grok/sessions/**/updates.jsonl` |
 
 The only other requests carry no login. Prices come from `models.dev` once a day, and the latest
 release from GitHub every 6 hours and on Check now. The Claude, OpenAI, Cursor, OpenCode, GitHub and xAI status pages are checked with every poll.
@@ -127,6 +129,7 @@ Measured on Apple silicon with 16 GB of Codex logs and 8 GB of Claude transcript
 | Memory | about 40 MB |
 | New log lines | FSEvents reports the changed files, and Tinybar reads only the appended bytes |
 | OpenCode's database | Read on a poll only if it changed, from where the last read stopped, from a clone of the file |
+| Antigravity conversations | A changed conversation is cloned and read from its first unfinished request; 540 conversations (3.2 GB) import in about 2 seconds |
 | First launch | the full history imports in about two minutes, in a child process |
 
 ## Build from source

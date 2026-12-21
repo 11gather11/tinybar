@@ -25,7 +25,8 @@ Tinybar handles credentials it doesn't own, so these are the areas of particular
   `~/.config/github-copilot`, `gh auth token` or, only if the user turned Copilot on themselves, the
   `copilot-cli` Keychain item, and goes only to GitHub's API (`api.github.com`, `api.<name>.ghe.com`) or
   this Mac. Grok's comes from `~/.grok/auth.json` and goes only to `cli-chat-proxy.grok.com` or this Mac,
-  and its refresh token, which can be used only once, is never used. A `gh` token can do far more than read Copilot's limits, so sending it anywhere else, or keeping it, is
+  and Tinybar never uses its refresh token, which can be used only once. Once that login expires,
+  Tinybar starts `grok agent stdio`, which renews it itself ([ADR 0018](docs/adr/0018-grok-cli-when-the-login-expires.md)). A `gh` token can do far more than read Copilot's limits, so sending it anywhere else, or keeping it, is
   high severity. Gemini
   limits come from the Antigravity CLI itself, so Tinybar never sees a Google token. Tinybar holds tokens
   in memory only, for the duration of a fetch. Anything
@@ -43,10 +44,11 @@ Tinybar handles credentials it doesn't own, so these are the areas of particular
 - **Network.** Tinybar talks to exactly seven places: `api.anthropic.com` / `claude.ai`,
   `chatgpt.com`, `cursor.com`, `opencode.ai`, `api.github.com` (or a `*.ghe.com` API), `cli-chat-proxy.grok.com`, and `models.dev`
   (unauthenticated), plus status pages and release checks without a login. The `agy` child process talks to
-  Google on its own. Any other destination, or any request that
+  Google on its own, and `grok` to xAI. Any other destination, or any request that
   changes account state, is a bug.
 - **Child processes.** `codex -s read-only -a never app-server` for the Codex fallback,
   `agy -p /usage --output-format json` (in an empty temporary directory) for Gemini,
+  `grok agent stdio` (in an empty temporary directory, with the default login's `GROK_HOME`) once the default Grok login's `expires_at` has passed,
   `cswap list --json` for claude-swap's accounts (only if turned on in Settings; it holds its own
   tokens and may renew idle logins itself),
   `gh auth token` for a Copilot login (and its `--help`, to see if that `gh` could renew it),
